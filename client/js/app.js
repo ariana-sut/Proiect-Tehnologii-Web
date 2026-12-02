@@ -110,7 +110,7 @@ function updateNavbarAuth() {
   const user = getUser();
   const authBtn = $('nav-auth-btn');
   const resLink = $('nav-reservations');
-  const logoutBtn = $('logout-btn');
+  let logoutBtn = $('logout-btn');
 
   if (user && getToken() && authBtn) {
     const initials = (user.name || '?').split(' ').filter(Boolean).map(n => n[0]).join('').toUpperCase();
@@ -123,6 +123,15 @@ function updateNavbarAuth() {
     } else {
       authBtn.href = 'my-reservations.html';
       if (resLink) resLink.style.display = 'inline';
+    }
+
+    // Paginile publice (Home, Evenimente, Detalii tur) nu au buton de deconectare în HTML: îl adăugăm aici
+    if (!logoutBtn) {
+      logoutBtn = document.createElement('a');
+      logoutBtn.href = '#';
+      logoutBtn.id = 'logout-btn';
+      logoutBtn.textContent = 'Deconectare';
+      authBtn.insertAdjacentElement('afterend', logoutBtn);
     }
   }
 
