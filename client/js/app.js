@@ -107,34 +107,37 @@ const fmtDateTime = (d) => new Date(d).toLocaleString('ro-RO', { dateStyle: 'sho
 // 1. NAVBAR (stare autentificare)
 // ==========================================
 function updateNavbarAuth() {
+  const nav = document.querySelector('.navbar .nav-links');
+  if (!nav) return;
+
   const user = getUser();
-  const authBtn = $('nav-auth-btn');
-  const resLink = $('nav-reservations');
-  let logoutBtn = $('logout-btn');
+  const loggedIn = !!(user && getToken());
+  const page = window.location.pathname.split('/').pop() || 'index.html';
 
-  if (user && getToken() && authBtn) {
-    const initials = (user.name || '?').split(' ').filter(Boolean).map(n => n[0]).join('').toUpperCase();
-    authBtn.textContent = `Cont (${initials})`;
+  // Meniul e construit într-un singur loc, ca să fie identic pe toate paginile
+  const links = [
+    { href: 'index.html', label: 'Home' },
+    { href: 'events.html', label: 'Evenimente' }
+  ];
 
-    if (user.role === 'admin') {
-      authBtn.href = 'dashboard-admin.html';
+  if (loggedIn) {
+    if (user.role === 'tourist') {
+      links.push({ href: 'my-reservations.html', label: 'Rezervările mele' });
     } else if (user.role === 'guide') {
-      authBtn.href = 'dashboard-guide.html';
-    } else {
-      authBtn.href = 'my-reservations.html';
-      if (resLink) resLink.style.display = 'inline';
-    }
-
-    // Paginile publice (Home, Evenimente, Detalii tur) nu au buton de deconectare în HTML: îl adăugăm aici
-    if (!logoutBtn) {
-      logoutBtn = document.createElement('a');
-      logoutBtn.href = '#';
-      logoutBtn.id = 'logout-btn';
-      logoutBtn.textContent = 'Deconectare';
-      authBtn.insertAdjacentElement('afterend', logoutBtn);
+      links.push({ href: 'dashboard-guide.html', label: 'Panou ghid' });
+      links.push({ href: 'profile-guide.html', label: 'Profilul meu' });
+    } else if (user.role === 'admin') {
+      links.push({ href: 'dashboard-admin.html', label: 'Panou admin' });
     }
   }
 
+  nav.innerHTML = links.map(l =>
+    `<a href="${l.href}"${l.href === page ? ' class="active"' : ''}>${esc(l.label)}</a>`
+  ).join('') + (loggedIn
+    ? '<a href="#" class="btn-nav-auth" id="logout-btn">Deconectare</a>'
+    : '<a href="login.html" class="btn-nav-auth" id="nav-auth-btn">Autentificare</a>');
+
+  const logoutBtn = $('logout-btn');
   if (logoutBtn) {
     logoutBtn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -143,7 +146,6 @@ function updateNavbarAuth() {
     });
   }
 }
-
 // ==========================================
 // 2. LOGIN ȘI REGISTER
 // ==========================================

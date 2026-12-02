@@ -6,7 +6,8 @@ exports.createReservation = async (req, res) => {
         const tourist_id = req.user.id;
 
         if (!tour_date_id || !spots_reserved || spots_reserved <= 0) {
-            return res.status(400).json({ error: 'Date de rezervare invalide.' });}
+            return res.status(400).json({ error: 'Date de rezervare invalide.' });
+        }
 
         await client.query('BEGIN');
         const dateCheck = await client.query(
@@ -23,7 +24,7 @@ exports.createReservation = async (req, res) => {
 
         if (currentAvailable < spots_reserved) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ error: `Ne pare răze, mai sunt doar ${currentAvailable} locuri disponibile.` });
+            return res.status(400).json({ error: `Ne pare rău, mai sunt doar ${currentAvailable} locuri disponibile.` });
         }
         await client.query(
             `UPDATE tour_dates SET available_spots = available_spots - $1 WHERE id = $2`,
@@ -58,7 +59,7 @@ exports.getMyReservations = async (req, res) => {
         const tourist_id = req.user.id;
 
         const query = `
-            SELECT r.*, td.date_time, t.title, t.meeting_point, t.price
+            SELECT r.*, td.date_time, t.id AS tour_id, t.title AS tour_title, t.meeting_point, t.price
             FROM reservations r
             JOIN tour_dates td ON r.tour_date_id = td.id
             JOIN tours t ON td.tour_id = t.id
@@ -89,7 +90,11 @@ exports.cancelReservation = async (req, res) => {
         const reservation = resCheck.rows[0];
         if (reservation.tourist_id !== req.user.id) {
             await client.query('ROLLBACK');
-        return res.status(403).json({ error: 'Nu poți anula rezervarea altui utilizator.' });
+            return res.status(403).json({ error: 'Nu poți anula rezervarea altui utilizator.' });
+        }
+        if (reservation.status === 'cancelled') {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Rezervarea este deja anulată.' });
         }
         await client.query(`UPDATE reservations SET status = 'cancelled' WHERE id = $1`, [id]);
         await client.query(

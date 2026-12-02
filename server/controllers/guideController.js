@@ -51,7 +51,7 @@ exports.updateReservationStatus = async (req, res) => {
     const { status } = req.body;
     const userId = req.user.id;
 
-    if (!["confirmed", "rejected", "cancelled"].includes(status)) {
+    if (["confirmed", "rejected", "cancelled"].indexOf(status) === -1) {
       return res.status(400).json({
         error: 'Status invalid. Folosiți "confirmed", "rejected" sau "cancelled".',
       });
@@ -109,6 +109,59 @@ exports.updateReservationStatus = async (req, res) => {
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Eroare la actualizarea statusului rezervării:", error);
+    return res.status(500).json({ error: "Eroare internă de server." });
+  } finally {
+    client.release();
+  }
+};
+
+exports.getGuideProfile = async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT u.name, u.email, g.bio, g.activity_area, g.avatar_url
+       FROM users u
+       JOIN guides g ON g.user_id = u.id
+       WHERE u.id = $1`,
+      [req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Profilul de ghid nu a fost găsit." });
+    }
+    return res.status(200).json(result.rows[0]);
+  } catch (error) {
+    console.error("Eroare la obținerea profilului ghidului:", error);
+    return res.status(500).json({ error: "Eroare internă de server." });
+  }
+};
+
+exports.updateGuideProfile = async (req, res) => {
+  const client = await db.getClient();
+  try {
+    const { name, activity_area, bio } = req.body;
+    const avatarUrl = req.file ? `/uploads/${req.file.filename}` : null;
+
+    await client.query("BEGIN");
+    if (name && name.trim()) {
+      await client.query("UPDATE users SET name = $1 WHERE id = $2", [name.trim(), req.user.id]);
+    }
+    const result = await client.query(
+      `UPDATE guides
+       SET bio = COALESCE($1, bio),
+           activity_area = COALESCE($2, activity_area),
+           avatar_url = COALESCE($3, avatar_url)
+       WHERE user_id = $4
+       RETURNING bio, activity_area, avatar_url`,
+      [bio ?? null, activity_area ?? null, avatarUrl, req.user.id]
+    );
+    await client.query("COMMIT");
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Profilul de ghid nu a fost găsit." });
+    }
+    return res.status(200).json(result.rows[0]);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Eroare la actualizarea profilului ghidului:", error);
     return res.status(500).json({ error: "Eroare internă de server." });
   } finally {
     client.release();
