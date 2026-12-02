@@ -2,7 +2,7 @@
 // CONFIGURARE
 // ==========================================
 // Schimbă adresa serverului aici (sau definește window.LOCALGUIDE_API_ORIGIN înainte de app.js)
-const API_ORIGIN = window.LOCALGUIDE_API_ORIGIN || 'http://localhost:3000';
+const API_ORIGIN = window.LOCALGUIDE_API_ORIGIN || 'http://localhost:5001';
 const API_BASE_URL = `${API_ORIGIN}/api`;
 
 // ==========================================

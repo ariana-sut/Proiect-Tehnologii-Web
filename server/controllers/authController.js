@@ -1,5 +1,8 @@
 const db = require('../config/db');
 const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
+
+const JWT_SECRET = process.env.JWT_SECRET || 'localguide_dev_secret';
 
 exports.register = async (req, res) => {
     try {
@@ -55,8 +58,16 @@ exports.login = async (req, res) => {
         if (!isMatch) {
             return res.status(401).json({ error: 'Credențiale invalide.' });
         }
+
+        const token = jwt.sign(
+            { id: user.id, email: user.email, role: user.role },
+            JWT_SECRET,
+            { expiresIn: '24h' }
+        );
+
         return res.status(200).json({
             message: 'Autentificare reușită!',
+            token,
             user: {
                 id: user.id,
                 name: user.name,
@@ -70,6 +81,7 @@ exports.login = async (req, res) => {
         return res.status(500).json({ error: 'Eroare internă de server.' });
     }
 };
+
 exports.logout = (req, res) => {
     return res.status(200).json({ message: 'Deconectare reușită.' });
 };
