@@ -2,11 +2,11 @@ const db = require('../config/db');
 exports.createReservation = async (req, res) => {
     const client = await db.getClient();
     try {
-        const { tour_date_id, tourist_id, spots_reserved } = req.body;
+        const { tour_date_id, spots_reserved } = req.body;
+        const tourist_id = req.user.id;
 
-        if (!tour_date_id || !tourist_id || !spots_reserved || spots_reserved <= 0) {
-            return res.status(400).json({ error: 'Date de rezervare invalide.' });
-        }
+        if (!tour_date_id || !spots_reserved || spots_reserved <= 0) {
+            return res.status(400).json({ error: 'Date de rezervare invalide.' });}
 
         await client.query('BEGIN');
         const dateCheck = await client.query(
@@ -55,7 +55,7 @@ exports.createReservation = async (req, res) => {
 
 exports.getMyReservations = async (req, res) => {
     try {
-        const { tourist_id } = req.params;
+        const tourist_id = req.user.id;
 
         const query = `
             SELECT r.*, td.date_time, t.title, t.meeting_point, t.price
@@ -87,9 +87,9 @@ exports.cancelReservation = async (req, res) => {
         }
 
         const reservation = resCheck.rows[0];
-        if (reservation.status === 'cancelled') {
+        if (reservation.tourist_id !== req.user.id) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Rezervarea este deja anulată.' });
+        return res.status(403).json({ error: 'Nu poți anula rezervarea altui utilizator.' });
         }
         await client.query(`UPDATE reservations SET status = 'cancelled' WHERE id = $1`, [id]);
         await client.query(
