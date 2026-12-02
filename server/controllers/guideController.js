@@ -1,42 +1,42 @@
 const db = require("../config/db");
 
+exports.getGuideTours = async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT t.*
+       FROM tours t
+       JOIN guides g ON t.guide_id = g.id
+       WHERE g.user_id = $1
+       ORDER BY t.created_at DESC;`,
+      [req.user.id]
+    );
+    return res.status(200).json(result.rows);
+  } catch (error) {
+    console.error("Eroare la tururile ghidului:", error);
+    return res.status(500).json({ error: "Eroare internă de server." });
+  }
+};
+
 exports.getGuideReservations = async (req, res) => {
   try {
-    const userId = req.user.id; // ID-ul utilizatorului logat din verifyToken
-
-    const guideResult = await db.query(
-      "SELECT id FROM guides WHERE user_id = $1",
-      [userId],
+    const result = await db.query(
+      `SELECT r.id,
+              r.spots_reserved,
+              r.status,
+              r.created_at,
+              td.date_time,
+              t.title AS tour_title,
+              u.name AS tourist_name,
+              u.email AS tourist_email
+       FROM reservations r
+       JOIN tour_dates td ON r.tour_date_id = td.id
+       JOIN tours t ON td.tour_id = t.id
+       JOIN guides g ON t.guide_id = g.id
+       JOIN users u ON r.tourist_id = u.id
+       WHERE g.user_id = $1
+       ORDER BY td.date_time ASC;`,
+      [req.user.id]
     );
-
-    if (guideResult.rows.length === 0) {
-      return res
-        .status(404)
-        .json({ error: "Profilul de ghid nu a fost găsit." });
-    }
-
-    const guideId = guideResult.rows[0].id;
-
-    const query = `
-            SELECT 
-                r.id AS reservation_id,
-                r.spots_reserved,
-                r.status,
-                r.created_at AS reservation_date,
-                td.date_time AS tour_date,
-                t.title AS tour_title,
-                t.price AS tour_price,
-                u.name AS tourist_name,
-                u.email AS tourist_email
-            FROM reservations r
-            JOIN tour_dates td ON r.tour_date_id = td.id
-            JOIN tours t ON td.tour_id = t.id
-            JOIN users u ON r.tourist_id = u.id
-            WHERE t.guide_id = $1
-            ORDER BY td.date_time ASC;
-        `;
-
-    const result = await db.query(query, [guideId]);
     return res.status(200).json(result.rows);
   } catch (error) {
     console.error("Eroare la obținerea rezervărilor ghidului:", error);
@@ -47,30 +47,28 @@ exports.getGuideReservations = async (req, res) => {
 exports.updateReservationStatus = async (req, res) => {
   const client = await db.getClient();
   try {
-    const { id } = req.params; // ID-ul rezervării
-    const { status } = req.body; // 'confirmed' sau 'cancelled'
+    const { id } = req.params;
+    const { status } = req.body;
     const userId = req.user.id;
 
-    if (!["confirmed", "cancelled"].includes(status)) {
-      return res
-        .status(400)
-        .json({
-          error: 'Status invalid. Folosiți "confirmed" sau "cancelled".',
-        });
+    if (!["confirmed", "rejected", "cancelled"].includes(status)) {
+      return res.status(400).json({
+        error: 'Status invalid. Folosiți "confirmed", "rejected" sau "cancelled".',
+      });
     }
 
     await client.query("BEGIN");
 
-    const checkQuery = `
-            SELECT r.*, td.id AS date_id, g.user_id AS owner_id
-            FROM reservations r
-            JOIN tour_dates td ON r.tour_date_id = td.id
-            JOIN tours t ON td.tour_id = t.id
-            JOIN guides g ON t.guide_id = g.id
-            WHERE r.id = $1
-            FOR UPDATE;
-        `;
-    const checkResult = await client.query(checkQuery, [id]);
+    const checkResult = await client.query(
+      `SELECT r.*, td.id AS date_id, g.user_id AS owner_id
+       FROM reservations r
+       JOIN tour_dates td ON r.tour_date_id = td.id
+       JOIN tours t ON td.tour_id = t.id
+       JOIN guides g ON t.guide_id = g.id
+       WHERE r.id = $1
+       FOR UPDATE OF r;`,
+      [id]
+    );
 
     if (checkResult.rows.length === 0) {
       await client.query("ROLLBACK");
@@ -81,27 +79,24 @@ exports.updateReservationStatus = async (req, res) => {
 
     if (reservation.owner_id !== userId) {
       await client.query("ROLLBACK");
-      return res
-        .status(403)
-        .json({
-          error: "Nu aveți permisiunea să modificați această rezervare.",
-        });
+      return res.status(403).json({ error: "Nu aveți permisiunea să modificați această rezervare." });
     }
 
-    if (reservation.status === "cancelled") {
+    if (["cancelled", "rejected"].includes(reservation.status)) {
       await client.query("ROLLBACK");
-      return res.status(400).json({ error: "Rezervarea este deja anulată." });
+      return res.status(400).json({ error: "Rezervarea este deja anulată sau refuzată." });
     }
 
     const updateResult = await client.query(
       "UPDATE reservations SET status = $1 WHERE id = $2 RETURNING *;",
-      [status, id],
+      [status, id]
     );
 
-    if (status === "cancelled") {
+    // Refuzarea sau anularea eliberează locurile
+    if (status === "cancelled" || status === "rejected") {
       await client.query(
         "UPDATE tour_dates SET available_spots = available_spots + $1 WHERE id = $2;",
-        [reservation.spots_reserved, reservation.date_id],
+        [reservation.spots_reserved, reservation.date_id]
       );
     }
 

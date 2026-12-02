@@ -2,11 +2,11 @@ const express = require("express");
 const router = express.Router();
 const tourController = require("../controllers/tourController");
 const { verifyToken, requireRole } = require("../middleware/authMiddleware");
-
+const upload = require("../middleware/upload");
 router.get("/", tourController.getAllTours);
 router.get("/:id", tourController.getTourById);
 
-router.post("/", verifyToken, requireRole("guide"), tourController.createTour);
+router.post("/", verifyToken, requireRole("guide"), upload.single("image"), tourController.createTour);
 router.put(
   "/:id",
   verifyToken,
