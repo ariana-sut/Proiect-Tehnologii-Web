@@ -700,65 +700,74 @@ async function initAdminDashboard() {
   const toursTbody = $('admin-tours-tbody');
   const usersTbody = $('admin-users-tbody');
   const reviewsTbody = $('admin-reviews-tbody');
-  if (!toursTbody || !usersTbody || !reviewsTbody || !requireRole(['admin'])) return;
+  if (!toursTbody && !usersTbody && !reviewsTbody) return;
+  if (!requireRole(['admin'])) return;
 
   let tours = [], users = [], reviews = [];
   const toursSearch = $('admin-search-tours');
   const usersSearch = $('admin-search-users');
 
   const renderTours = () => {
-    const q = toursSearch.value.trim().toLowerCase();
+    if (!toursTbody) return;
+    const q = toursSearch ? toursSearch.value.trim().toLowerCase() : '';
     toursTbody.innerHTML = tours
       .filter(t => !q || String(t.title).toLowerCase().includes(q))
       .map(t => `
         <tr>
           <td>#${esc(t.id)}</td><td>${esc(t.title)}</td><td>${esc(t.guide_name || '-')}</td>
           <td>${esc(THEME_LABELS[t.theme] || t.theme)}</td><td>${esc(t.price)} RON</td>
-          <td><button class="btn-delete" data-kind="tours" data-id="${esc(t.id)}">Șterge tur</button></td>
+          <td><button type="button" class="btn-delete" data-kind="tours" data-id="${esc(t.id)}">Șterge tur</button></td>
         </tr>`).join('');
   };
 
   const renderUsers = () => {
-    const q = usersSearch.value.trim().toLowerCase();
+    if (!usersTbody) return;
+    const q = usersSearch ? usersSearch.value.trim().toLowerCase() : '';
     usersTbody.innerHTML = users
       .filter(u => !q || `${u.name} ${u.email}`.toLowerCase().includes(q))
       .map(u => `
         <tr>
           <td>#${esc(u.id)}</td><td>${esc(u.name)}</td><td>${esc(u.email)}</td>
           <td><span class="role-badge ${esc(u.role)}">${esc(u.role)}</span></td>
-          <td>${u.role !== 'admin' ? `<button class="btn-delete" data-kind="users" data-id="${esc(u.id)}">Șterge cont</button>` : '-'}</td>
+          <td>${u.role !== 'admin' ? `<button type="button" class="btn-delete" data-kind="users" data-id="${esc(u.id)}">Șterge cont</button>` : '-'}</td>
         </tr>`).join('');
   };
 
   const renderReviews = () => {
+    if (!reviewsTbody) return;
     reviewsTbody.innerHTML = reviews.map(r => `
       <tr>
         <td>#${esc(r.id)}</td><td>${esc(r.tour_title || r.tour_id)}</td><td>${esc(r.tourist_name || r.tourist_id)}</td>
         <td>${esc(r.rating)} / 5</td><td>${esc(r.comment || '-')}</td>
-        <td><button class="btn-delete" data-kind="reviews" data-id="${esc(r.id)}">Șterge</button></td>
+        <td><button type="button" class="btn-delete" data-kind="reviews" data-id="${esc(r.id)}">Șterge</button></td>
       </tr>`).join('');
   };
 
   const load = async () => {
     const [t, u, r] = await Promise.all([api('/admin/tours'), api('/admin/users'), api('/admin/reviews')]);
-    tours = t.ok ? t.data : []; users = u.ok ? u.data : []; reviews = r.ok ? r.data : [];
+    tours = t.ok && Array.isArray(t.data) ? t.data : [];
+    users = u.ok && Array.isArray(u.data) ? u.data : [];
+    reviews = r.ok && Array.isArray(r.data) ? r.data : [];
     if (!t.ok || !u.ok || !r.ok) console.warn('Unele date de admin nu s-au încărcat:', t.status, u.status, r.status);
-    $('stat-tours').textContent = tours.length;
-    $('stat-users').textContent = users.length;
-    $('stat-reviews').textContent = reviews.length;
+    if ($('stat-tours')) $('stat-tours').textContent = tours.length;
+    if ($('stat-users')) $('stat-users').textContent = users.length;
+    if ($('stat-reviews')) $('stat-reviews').textContent = reviews.length;
     renderTours(); renderUsers(); renderReviews();
   };
 
-  toursSearch.addEventListener('input', renderTours);
-  usersSearch.addEventListener('input', renderUsers);
+  if (toursSearch) toursSearch.addEventListener('input', renderTours);
+  if (usersSearch) usersSearch.addEventListener('input', renderUsers);
 
-  document.querySelector('.admin-wrapper').addEventListener('click', async (e) => {
-    const btn = e.target.closest('button.btn-delete');
-    if (!btn) return;
-    if (!confirm('Sigur dorești să ștergi această înregistrare?')) return;
-    const res = await api(`/admin/${btn.dataset.kind}/${btn.dataset.id}`, { method: 'DELETE' });
-    if (res.ok) load(); else alert(errMsg(res, 'Nu s-a putut efectua ștergerea.'));
-  });
+  const wrapper = document.querySelector('.admin-wrapper');
+  if (wrapper) {
+    wrapper.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button.btn-delete');
+      if (!btn) return;
+      if (!confirm('Sigur dorești să ștergi această înregistrare?')) return;
+      const res = await api(`/admin/${btn.dataset.kind}/${btn.dataset.id}`, { method: 'DELETE' });
+      if (res.ok) load(); else alert(errMsg(res, 'Nu s-a putut efectua ștergerea.'));
+    });
+  }
 
   load();
 }
