@@ -92,7 +92,7 @@ Backend-ul va expune o serie de rute RESTful organizate pe module:
 
 ---
 
-# Etapa 3 – Model de Date și API Implementate
+# Etapa 3 
 
 ## 3.1. Modelul de date implementat:
 
